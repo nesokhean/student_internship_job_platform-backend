@@ -14,7 +14,9 @@ class ForgotPasswordRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'exists:users,email'],
+            // Deliberately does not use `exists` so the endpoint cannot be used
+            // to enumerate registered email addresses.
+            'email' => ['required', 'string', 'email', 'max:255'],
         ];
     }
 }

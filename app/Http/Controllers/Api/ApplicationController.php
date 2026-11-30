@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ApplicationRequest;
-use App\Http\Requests\UpdateApplicationStatusRequest;
 use App\Http\Resources\ApplicationResource;
 use App\Models\Application;
 use App\Models\JobPosting;
@@ -12,8 +11,6 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class ApplicationController extends Controller
@@ -46,31 +43,32 @@ class ApplicationController extends Controller
             ], 404);
         }
 
-        $today = Carbon::today();
-        $dailyCount = Application::where('student_id', $student->id)
-            ->whereDate('created_at', $today)
-            ->count();
+        $application = DB::transaction(function () use ($request, $job, $student): Application|JsonResponse {
+            $today = Carbon::today();
+            $dailyCount = Application::where('student_id', $student->id)
+                ->whereDate('applied_at', $today)
+                ->lockForUpdate()
+                ->count();
 
-        if ($dailyCount >= 5) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Daily application limit (5) reached.',
-            ], 429);
-        }
+            if ($dailyCount >= 5) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Daily application limit (5) reached.',
+                ], 429);
+            }
 
-        $existing = Application::where('job_posting_id', $job->id)
-            ->where('student_id', $student->id)
-            ->first();
+            $existing = Application::where('job_posting_id', $job->id)
+                ->where('student_id', $student->id)
+                ->lockForUpdate()
+                ->first();
 
-        if ($existing) {
-            return response()->json([
-                'success' => false,
-                'message' => 'You have already applied for this job.',
-            ], 422);
-        }
+            if ($existing) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You have already applied for this job.',
+                ], 422);
+            }
 
-        DB::beginTransaction();
-        try {
             $data = [
                 'job_posting_id' => $job->id,
                 'student_id' => $student->id,
@@ -80,25 +78,25 @@ class ApplicationController extends Controller
             ];
 
             if ($request->hasFile('cv')) {
-                $filename = Str::uuid() . '.' . $request->file('cv')->extension();
+                $filename = Str::uuid().'.'.$request->file('cv')->extension();
                 $path = $request->file('cv')->storeAs('cvs', $filename, 'private');
                 $data['cv_path'] = $path;
             } elseif ($student->cv_path) {
                 $data['cv_path'] = $student->cv_path;
             }
 
-            $application = Application::create($data);
-            DB::commit();
+            return Application::create($data);
+        });
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Application submitted successfully.',
-                'data' => new ApplicationResource($application->load('jobPosting.companyProfile')),
-            ], 201);
-        } catch (\Exception $e) {
-            DB::rollBack();
-            throw $e;
+        if ($application instanceof JsonResponse) {
+            return $application;
         }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Application submitted successfully.',
+            'data' => new ApplicationResource($application->load('jobPosting.companyProfile')),
+        ], 201);
     }
 
     public function dailyLimit(Request $request): JsonResponse
@@ -115,7 +113,7 @@ class ApplicationController extends Controller
 
         $today = Carbon::today();
         $used = Application::where('student_id', $student->id)
-            ->whereDate('created_at', $today)
+            ->whereDate('applied_at', $today)
             ->count();
 
         return response()->json([

@@ -44,7 +44,7 @@ class CompanyProfileController extends Controller
             if ($profile->logo && Storage::disk('public')->exists($profile->logo)) {
                 Storage::disk('public')->delete($profile->logo);
             }
-            $filename = Str::uuid() . '.' . $request->file('logo')->extension();
+            $filename = Str::uuid().'.'.$request->file('logo')->extension();
             $path = $request->file('logo')->storeAs('logos', $filename, 'public');
             $profile->update(['logo' => $path]);
         }

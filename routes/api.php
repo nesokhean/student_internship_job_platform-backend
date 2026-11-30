@@ -9,7 +9,6 @@ use App\Http\Controllers\Api\CompanyProfileController;
 use App\Http\Controllers\Api\JobPostingController;
 use App\Http\Controllers\Api\StudentApplicationController;
 use App\Http\Controllers\Api\StudentProfileController;
-use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -19,27 +18,23 @@ Route::get('/user', function (Request $request) {
 
 Route::prefix('auth')->group(function () {
     Route::post('register', [AuthController::class, 'register'])->middleware('throttle:register');
-    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
-    Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth.sensitive');
-    Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth.sensitive');
+    Route::post('login', [AuthController::class, 'login']);
+    Route::post('google', [AuthController::class, 'googleLogin'])->middleware('throttle:google');
+    Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:password.email');
+    Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:password.reset');
+    Route::post('email/resend', [AuthController::class, 'resendVerificationEmail'])->middleware('throttle:verification-resend');
 
     Route::middleware(['auth:sanctum', 'ensure.active', 'throttle:api'])->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
-        Route::post('logout-all', [AuthController::class, 'logout-all']);
+        Route::post('logout-all', [AuthController::class, 'logoutAll']);
         Route::get('me', [AuthController::class, 'me']);
         Route::post('change-password', [AuthController::class, 'changePassword']);
-        Route::post('email/resend', [AuthController::class, 'resendVerificationEmail'])->middleware('throttle:auth.sensitive');
     });
 });
 
-Route::get('/auth/email/verify/{id}/{hash}', function (EmailVerificationRequest $request) {
-    $request->fulfill();
-
-    return response()->json([
-        'success' => true,
-        'message' => 'Email verified successfully.',
-    ]);
-})->middleware(['auth:sanctum', 'signed'])->name('verification.verify');
+Route::get('/auth/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+    ->middleware(['signed'])
+    ->name('verification.verify');
 
 Route::get('jobs', [JobPostingController::class, 'index'])->middleware('throttle:api');
 Route::get('jobs/{id}', [JobPostingController::class, 'show'])->middleware('throttle:api');
@@ -56,6 +51,7 @@ Route::middleware(['auth:sanctum', 'ensure.active', 'ensure.verified', 'role:stu
     Route::get('applications/daily-limit', [ApplicationController::class, 'dailyLimit']);
     Route::get('applications', [StudentApplicationController::class, 'index']);
     Route::get('applications/{id}', [StudentApplicationController::class, 'show']);
+    Route::get('applications/{id}/cv', [StudentApplicationController::class, 'downloadCv']);
     Route::delete('applications/{id}', [StudentApplicationController::class, 'destroy']);
 });
 
@@ -79,6 +75,7 @@ Route::middleware(['auth:sanctum', 'ensure.active', 'ensure.verified', 'role:com
 
     Route::get('jobs/{job}/applications', [CompanyApplicationController::class, 'index']);
     Route::get('applications/{id}', [CompanyApplicationController::class, 'show']);
+    Route::get('applications/{id}/cv', [CompanyApplicationController::class, 'downloadCv']);
     Route::patch('applications/{id}/status', [CompanyApplicationController::class, 'updateStatus']);
 });
 

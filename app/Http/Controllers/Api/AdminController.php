@@ -3,14 +3,15 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ApplicationResource;
+use App\Http\Resources\JobPostingResource;
 use App\Http\Resources\UserResource;
 use App\Models\Application;
-use App\Models\CompanyProfile;
 use App\Models\JobPosting;
-use App\Models\StudentProfile;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdminController extends Controller
 {
@@ -65,6 +66,7 @@ class AdminController extends Controller
     public function showUser($id): JsonResponse
     {
         $user = User::findOrFail($id);
+
         return response()->json([
             'success' => true,
             'data' => new UserResource($user),
@@ -73,49 +75,116 @@ class AdminController extends Controller
 
     public function updateUserStatus(Request $request, $id): JsonResponse
     {
-        $user = User::findOrFail($id);
+        $actor = $request->user();
 
-        if ($user->id === $request->user()->id) {
+        return DB::transaction(function () use ($request, $actor, $id) {
+            $activeAdmins = $this->lockActiveAdministrators();
+
+            $user = User::lockForUpdate()->findOrFail($id);
+
+            if ($user->id === $actor->id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You cannot change your own status.',
+                ], 403);
+            }
+
+            $request->validate([
+                'status' => ['required', 'in:active,blocked'],
+            ]);
+
+            $status = $request->input('status');
+
+            if ($user->role === 'admin' && $status === 'blocked') {
+                if ($user->status === 'active' && $this->remainingActiveAdministrators($activeAdmins, $user) === 0) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'At least one active administrator must remain.',
+                    ], 403);
+                }
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You cannot modify another administrator.',
+                ], 403);
+            }
+
+            if ($status === 'blocked') {
+                $user->tokens()->delete();
+            }
+
+            $user->update(['status' => $status]);
+
             return response()->json([
-                'success' => false,
-                'message' => 'You cannot change your own status.',
-            ], 403);
-        }
-
-        $request->validate([
-            'status' => ['required', 'in:active,blocked'],
-        ]);
-
-        if ($request->input('status') === 'blocked') {
-            $user->tokens()->delete();
-        }
-
-        $user->update(['status' => $request->input('status')]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'User status updated successfully.',
-            'data' => new UserResource($user->fresh()),
-        ]);
+                'success' => true,
+                'message' => 'User status updated successfully.',
+                'data' => new UserResource($user->fresh()),
+            ]);
+        });
     }
 
     public function deleteUser($id): JsonResponse
     {
-        $user = User::findOrFail($id);
+        $actor = request()->user();
 
-        if ($user->id === request()->user()->id) {
+        return DB::transaction(function () use ($actor, $id) {
+            $activeAdmins = $this->lockActiveAdministrators();
+
+            $user = User::lockForUpdate()->findOrFail($id);
+
+            if ($user->id === $actor->id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You cannot delete your own account.',
+                ], 403);
+            }
+
+            if ($user->role === 'admin') {
+                if ($user->status === 'active' && $this->remainingActiveAdministrators($activeAdmins, $user) === 0) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'At least one active administrator must remain.',
+                    ], 403);
+                }
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You cannot delete another administrator.',
+                ], 403);
+            }
+
+            $user->tokens()->delete();
+            $user->delete();
+
             return response()->json([
-                'success' => false,
-                'message' => 'You cannot delete your own account.',
-            ], 403);
-        }
+                'success' => true,
+                'message' => 'User deleted successfully.',
+            ]);
+        });
+    }
 
-        $user->delete();
+    /**
+     * Lock the active administrator rows in a deterministic order so that
+     * concurrent mutations serialize and cannot both remove the last one.
+     */
+    private function lockActiveAdministrators()
+    {
+        return User::where('role', 'admin')
+            ->where('status', 'active')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+    }
 
-        return response()->json([
-            'success' => true,
-            'message' => 'User deleted successfully.',
-        ]);
+    /**
+     * Count the active administrators that would remain if $user were
+     * blocked or deleted, based on the already locked set.
+     */
+    private function remainingActiveAdministrators($activeAdmins, User $user): int
+    {
+        return $activeAdmins
+            ->where('id', '!=', $user->id)
+            ->count();
     }
 
     public function students(): JsonResponse
@@ -144,17 +213,16 @@ class AdminController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => \App\Http\Resources\JobPostingResource::collection($jobs),
+            'data' => JobPostingResource::collection($jobs),
         ]);
     }
 
     public function applications(): JsonResponse
     {
-        $applications = Application::with('jobPosting.companyProfile', 'studentProfile.user')->paginate(10);
+        $applications = Application::with('jobPosting.companyProfile', 'studentProfile.user')->latest('applied_at')->paginate(10);
 
-        return response()->json([
-            'success' => true,
-            'data' => \App\Http\Resources\ApplicationResource::collection($applications),
-        ]);
+        return ApplicationResource::collection($applications)
+            ->additional(['success' => true])
+            ->response();
     }
 }

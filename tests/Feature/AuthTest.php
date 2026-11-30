@@ -3,10 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -60,19 +57,21 @@ class AuthTest extends TestCase
         $response->assertStatus(403);
     }
 
-    public function test_login_requires_verification(): void
+    public function test_login_succeeds_without_email_verification(): void
     {
-        $user = User::factory()->unverified()->create([
+        User::factory()->unverified()->create([
             'email' => 'test@example.com',
             'password' => bcrypt('Password123!'),
             'role' => 'student',
         ]);
 
-        $response = $this->postJson('/api/auth/login', [
+        $this->postJson('/api/auth/login', [
             'email' => 'test@example.com',
             'password' => 'Password123!',
-        ]);
-
-        $response->assertStatus(403);
+        ])
+            ->assertStatus(200)
+            ->assertJson(['success' => true])
+            ->assertJsonPath('data.user.email_verified', false)
+            ->assertJsonStructure(['data' => ['user', 'token']]);
     }
 }

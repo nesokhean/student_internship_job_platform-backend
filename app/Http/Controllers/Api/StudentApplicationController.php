@@ -8,6 +8,8 @@ use App\Models\Application;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StudentApplicationController extends Controller
 {
@@ -25,12 +27,12 @@ class StudentApplicationController extends Controller
 
         $applications = $student->applications()
             ->with('jobPosting.companyProfile')
+            ->latest('applied_at')
             ->paginate(10);
 
-        return response()->json([
-            'success' => true,
-            'data' => ApplicationResource::collection($applications),
-        ]);
+        return ApplicationResource::collection($applications)
+            ->additional(['success' => true])
+            ->response();
     }
 
     public function show(Request $request, $id): JsonResponse
@@ -62,5 +64,20 @@ class StudentApplicationController extends Controller
             'success' => true,
             'message' => 'Application cancelled successfully.',
         ]);
+    }
+
+    public function downloadCv(Request $request, $id): StreamedResponse|JsonResponse
+    {
+        $application = Application::findOrFail($id);
+        Gate::authorize('view', $application);
+
+        if (! $application->cv_path || ! Storage::disk('private')->exists($application->cv_path)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'CV not found.',
+            ], 404);
+        }
+
+        return Storage::disk('private')->download($application->cv_path);
     }
 }

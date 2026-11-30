@@ -13,7 +13,7 @@ class ApplicationResource extends JsonResource
             'id' => $this->id,
             'job_posting_id' => $this->job_posting_id,
             'student_id' => $this->student_id,
-            'cv_path' => $this->cv_path,
+            'has_cv' => (bool) $this->cv_path,
             'cover_letter' => $this->cover_letter,
             'status' => $this->status,
             'applied_at' => $this->applied_at,

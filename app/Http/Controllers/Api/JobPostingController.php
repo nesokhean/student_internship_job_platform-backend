@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\JobPostingRequest;
 use App\Http\Resources\JobPostingResource;
 use App\Models\JobPosting;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +29,7 @@ class JobPostingController extends Controller
         }
 
         if ($request->has('location')) {
-            $query->where('location', 'like', '%' . $request->input('location') . '%');
+            $query->where('location', 'like', '%'.$request->input('location').'%');
         }
 
         if ($request->has('salary_min')) {

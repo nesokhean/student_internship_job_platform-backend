@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StudentProfileController extends Controller
 {
@@ -44,16 +45,16 @@ class StudentProfileController extends Controller
             if ($profile->profile_image && Storage::disk('public')->exists($profile->profile_image)) {
                 Storage::disk('public')->delete($profile->profile_image);
             }
-            $filename = Str::uuid() . '.' . $request->file('profile_image')->extension();
+            $filename = Str::uuid().'.'.$request->file('profile_image')->extension();
             $path = $request->file('profile_image')->storeAs('profile_images', $filename, 'public');
             $profile->update(['profile_image' => $path]);
         }
 
         if ($request->hasFile('cv')) {
-            if ($profile->cv_path && Storage::disk('private')->exists(str_replace('private/', '', $profile->cv_path) === $profile->cv_path ? $profile->cv_path : str_replace('private/', '', $profile->cv_path))) {
+            if ($profile->cv_path && Storage::disk('private')->exists($profile->cv_path)) {
                 Storage::disk('private')->delete($profile->cv_path);
             }
-            $filename = Str::uuid() . '.' . $request->file('cv')->extension();
+            $filename = Str::uuid().'.'.$request->file('cv')->extension();
             $path = $request->file('cv')->storeAs('cvs', $filename, 'private');
             $profile->update(['cv_path' => $path]);
         }
@@ -104,7 +105,7 @@ class StudentProfileController extends Controller
             Storage::disk('private')->delete($profile->cv_path);
         }
 
-        $filename = Str::uuid() . '.' . $request->file('cv')->extension();
+        $filename = Str::uuid().'.'.$request->file('cv')->extension();
         $path = $request->file('cv')->storeAs('cvs', $filename, 'private');
         $profile->update(['cv_path' => $path]);
 
@@ -115,7 +116,7 @@ class StudentProfileController extends Controller
         ]);
     }
 
-    public function downloadCv(Request $request): \Symfony\Component\HttpFoundation\BinaryFileResponse|JsonResponse
+    public function downloadCv(Request $request): StreamedResponse|JsonResponse
     {
         $user = $request->user();
         $profile = $user->studentProfile;

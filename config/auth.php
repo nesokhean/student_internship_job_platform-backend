@@ -98,7 +98,30 @@ return [
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
             'expire' => 60,
             'throttle' => 60,
+
+            /*
+             * The number of minutes a 6-digit password reset code stays valid
+             * after it is emailed, and how many incorrect attempts are allowed
+             * before the code is discarded and a new one must be requested.
+             */
+            'code_expire' => env('AUTH_PASSWORD_RESET_CODE_EXPIRE', 10),
+            'code_max_attempts' => env('AUTH_PASSWORD_RESET_CODE_MAX_ATTEMPTS', 5),
         ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Email Verification
+    |--------------------------------------------------------------------------
+    |
+    | The number of minutes each signed email verification URL is considered
+    | valid. This value is read by the default VerifyEmail notification when
+    | it generates the temporary signed verification route.
+    |
+    */
+
+    'verification' => [
+        'expire' => 60,
     ],
 
     /*

@@ -3,14 +3,11 @@
 namespace App\Services;
 
 use App\Models\User;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 
 class AuthenticationService
 {
-    public function __construct(private SecurityAuditService $auditService)
-    {
-    }
+    public function __construct(private SecurityAuditService $auditService) {}
 
     public function createUser(array $data): User
     {

@@ -23,7 +23,8 @@ class EnsureUserIsVerified
         if (! $user->hasVerifiedEmail()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Email not verified.',
+                'code' => 'email_unverified',
+                'message' => 'Please verify your email address before continuing.',
             ], 403);
         }
 

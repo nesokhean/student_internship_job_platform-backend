@@ -10,6 +10,8 @@ use App\Models\JobPosting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CompanyApplicationController extends Controller
 {
@@ -20,12 +22,12 @@ class CompanyApplicationController extends Controller
 
         $applications = $job->applications()
             ->with('studentProfile.user')
+            ->latest('applied_at')
             ->paginate(10);
 
-        return response()->json([
-            'success' => true,
-            'data' => ApplicationResource::collection($applications),
-        ]);
+        return ApplicationResource::collection($applications)
+            ->additional(['success' => true])
+            ->response();
     }
 
     public function show(Request $request, $id): JsonResponse
@@ -52,7 +54,7 @@ class CompanyApplicationController extends Controller
             'rejected' => [],
         ];
 
-        if (! in_array($newStatus, $allowed[$application->status] ?? [])) {
+        if (! in_array($newStatus, $allowed[$application->status] ?? [], true)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Invalid status transition.',
@@ -66,5 +68,20 @@ class CompanyApplicationController extends Controller
             'message' => 'Application status updated successfully.',
             'data' => new ApplicationResource($application->fresh()->load('studentProfile.user')),
         ]);
+    }
+
+    public function downloadCv(Request $request, $id): StreamedResponse|JsonResponse
+    {
+        $application = Application::with('jobPosting')->findOrFail($id);
+        Gate::authorize('view', $application);
+
+        if (! $application->cv_path || ! Storage::disk('private')->exists($application->cv_path)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'CV not found.',
+            ], 404);
+        }
+
+        return Storage::disk('private')->download($application->cv_path);
     }
 }

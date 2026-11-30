@@ -14,8 +14,8 @@ class ApplicationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'cover_letter' => ['nullable', 'string'],
-            'cv' => ['nullable', 'mimes:pdf,doc,docx', 'max:5120'],
+            'cover_letter' => ['nullable', 'string', 'max:5000'],
+            'cv' => ['nullable', 'file', 'mimes:pdf,doc,docx', 'max:5120'],
         ];
     }
 }
